@@ -1,11 +1,32 @@
 # Environment reference · 0.3.1
 
-[Quick start](README.md) · [Deutsch](CONFIGURATION.de.md)
+[Quick start](README.md#quick-start) · [Deutsch](CONFIGURATION.de.md)
 
-The table covers all supported stack/runtime settings in the supplied example. Defaults apply when unset/empty; non-empty values for editable sync/notification/history settings override saved web UI settings. The included OpenTodo server has additional upstream options not managed by the bridge. Paths to secret files are **container paths**: mount the files read-only, with permissions for the bridge UID/GID. Keep `.env` private.
+**New here?** Start with the [step-by-step guide](README.md#quick-start), not this list. Most settings are optional and do not need to be written in your `.env`.
 
-Legacy names (last column) are accepted for 0.3.x; a non-empty new name takes precedence. Remove both names or leave them empty to use an editable UI setting. An empty value is not a literal default override.
+## How does .env work?
 
+The `.env` file sits next to your Compose file. Write one setting per line as `NAME=value`. Change an existing entry instead of adding a duplicate. An unset or empty value normally uses the default below (or saved web settings for editable options). Compose must pass a variable into the container. Non-empty ENV values take precedence over saved web settings for editable sync, notification and history options.
+
+| What do you want to do? | Key setting |
+|---|---|
+| Connect OpenTodo | `OPENTODO_URL`, `OPENTODO_TOKEN` |
+| Connect a local vault | `BRIDGE_STORAGE=local`, host path and task folder; local Compose override |
+| Use WebDAV | `BRIDGE_WEBDAV_TASKS_URL`, settings URL and credentials |
+| Preview safely first | `BRIDGE_REPLICAS=0`, `BRIDGE_TASKNOTES_DRY_RUN=true`; see quick start |
+| Sync automatically | `BRIDGE_REPLICAS=1`, `BRIDGE_TASKNOTES_DRY_RUN=false` |
+| Limit deletions | `BRIDGE_DELETE_PROTECTION=true`; recommended for initial tests, product default is off |
+| Open web administration | `BRIDGE_WEB_ENABLED=true`, password and port mapping |
+
+After editing ENV for the running bridge, apply it using `docker compose up -d --no-deps tasknotes-bridge`. If you see unexpected changes or errors, stop it and preview before resuming.
+
+## All settings
+
+For local storage on Linux, `COMPOSE_FILE=docker-compose.yml:docker-compose.local.yml` is a Docker Compose setting (not a bridge setting) that loads both files.
+
+`OPENTODO_` identifies OpenTodo settings and `BRIDGE_` identifies bridge settings. Some variables are used by the supplied Compose stack only, not inside the container. Paths to secret files are **container paths**: mount files read-only, with permissions for the bridge UID/GID. Keep `.env` private.
+
+Legacy names (last column) are accepted for 0.3.x; a non-empty new name takes precedence. Remove both names or leave them empty to use an editable UI setting. The included OpenTodo server has additional upstream options not managed by the bridge.
 
 ## OpenTodo (create full API token in Settings)
 
@@ -15,7 +36,7 @@ Legacy names (last column) are accepted for 0.3.x; a non-empty new name takes pr
 | `OPENTODO_EXPECTED_VERSION` | empty | Optional exact server version pin; empty = automatic compatibility. | — |
 | `OPENTODO_DATA_VOLUME` | `tasknotes-bridge_opentodo-data` | Existing server data volume name (Compose only). | — |
 | `OPENTODO_BASE_URL` | empty | Public server URL; set for a new server. | — |
-| `OPENTODO_SETUP_TOKEN` | empty | Random initial setup token (16+ characters); required for new account setup. | — |
+| `OPENTODO_SETUP_TOKEN` | empty | Random initial setup token (16+ characters); protects initial account setup; recommended in the quick start. | — |
 | `OPENTODO_BIND` | `127.0.0.1` | Host bind address of included server. | — |
 | `OPENTODO_PORT` | `8082` | Host port of included server (container 8080). | — |
 | `OPENTODO_WEBHOOKS_ALLOW_PRIVATE` | `false` | Allow private webhook/calendar targets on included server; review risks first. | — |

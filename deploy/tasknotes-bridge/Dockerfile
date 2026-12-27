@@ -10,7 +10,7 @@ COPY skills/ skills/
 ARG BRIDGE_VERSION=0.3.1
 RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w -X main.version=tasknotes-bridge-v${BRIDGE_VERSION}" -o /ot ./cmd/ot
 
-RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /bridge-admin ./cmd/bridge-admin
+RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w -X main.version=${BRIDGE_VERSION}" -o /bridge-admin ./cmd/bridge-admin
 
 FROM alpine:3.24
 RUN apk add --no-cache ca-certificates tzdata util-linux jq curl su-exec && addgroup -g 1000 bridge && adduser -D -H -u 1000 -G bridge bridge && mkdir -p /data/bridge && chown -R bridge:bridge /data

@@ -1,0 +1,1 @@
+TaskNotes Bridge: add parallel English and German beginner guides for local and WebDAV vaults, with a minimal configuration, a safe first sync, troubleshooting, and an expanded configuration reference. Use the Docker build's release version in the administration API so it agrees with the CLI and release tag.

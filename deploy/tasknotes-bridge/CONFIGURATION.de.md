@@ -1,11 +1,32 @@
 # Konfigurationsreferenz · 0.3.1
 
-[Quick Start](README.de.md) · [English](CONFIGURATION.md)
+[Schnellstart](README.de.md#quick-start) · [English](CONFIGURATION.md)
 
-Die Tabellen enthalten sämtliche unterstützten Einstellungen des mitgelieferten Stacks. Standardwerte gelten bei nicht gesetzten oder leeren Variablen; nichtleere Werte für bearbeitbare Sync-, Benachrichtigungs- und Verlaufseinstellungen überschreiben gespeicherte Web-Einstellungen. Der mitgelieferte OpenTodo-Server besitzt weitere, nicht von der Bridge verwaltete Optionen. Pfade zu Geheimnissen sind **Containerpfade**: Dateien nur lesbar mounten und der Bridge-UID/GID Leserechte geben. Die .env privat halten.
+**Neu hier?** Beginne mit der [Schritt-für-Schritt-Anleitung](README.de.md#quick-start), nicht mit dieser Liste. Die meisten Einstellungen sind optional und müssen nicht in deiner `.env` stehen.
 
-Die alten Namen (letzte Spalte) werden weiterhin akzeptiert. Nichtleere neue Namen haben Vorrang. Beide Namen entfernen oder leer lassen, um bearbeitbare Web-Einstellungen zu verwenden.
+## Wie funktioniert die .env?
 
+Die Datei `.env` liegt neben deiner Compose-Datei. Schreibe pro Zeile eine Einstellung in der Form `NAME=Wert`. Ändere einen bestehenden Eintrag statt ihn zu duplizieren. Ein nicht gesetzter oder leerer Wert verwendet normalerweise den Standard aus der Tabelle (bzw. gespeicherte Web-Einstellungen bei bearbeitbaren Optionen). Werte in der Compose-Datei müssen an den Container weitergereicht werden. Nichtleere ENV-Einstellungen haben bei bearbeitbaren Sync-, Benachrichtigungs- und Verlaufseinstellungen Vorrang vor gespeicherten Web-Einstellungen.
+
+| Was möchtest du tun? | Wichtige Einstellung |
+|---|---|
+| OpenTodo verbinden | `OPENTODO_URL`, `OPENTODO_TOKEN` |
+| Lokalen Vault einbinden | `BRIDGE_STORAGE=local`, Host-Pfad und Aufgabenordner; lokale Compose-Ergänzung |
+| WebDAV nutzen | `BRIDGE_WEBDAV_TASKS_URL`, Einstellungs-URL und Zugangsdaten |
+| Erst gefahrlos testen | `BRIDGE_REPLICAS=0`, `BRIDGE_TASKNOTES_DRY_RUN=true`; siehe Schnellstart |
+| Automatisch synchronisieren | `BRIDGE_REPLICAS=1`, `BRIDGE_TASKNOTES_DRY_RUN=false` |
+| Löschungen begrenzen | `BRIDGE_DELETE_PROTECTION=true`; empfohlen für erste Tests, Produktstandard ist aus |
+| Webinterface verwenden | `BRIDGE_WEB_ENABLED=true`, Passwort und Portfreigabe |
+
+Nach Änderungen an der laufenden Bridge übernimm die ENV mit `docker compose up -d --no-deps tasknotes-bridge`. Bei Problemen oder unerwarteten Änderungen zuerst stoppen und eine Vorschau durchführen.
+
+## Alle Einstellungen
+
+Für lokalen Speicher unter Linux lädt `COMPOSE_FILE=docker-compose.yml:docker-compose.local.yml` beide Dateien. Das ist eine Docker-Compose-Einstellung, keine Bridge-Variable.
+
+`OPENTODO_` bezeichnet OpenTodo-Einstellungen, `BRIDGE_` die Bridge. Manche Variablen gelten nur für das mitgelieferte Compose-Setup, nicht unmittelbar im Container. Pfade zu Geheimnissen sind **Containerpfade**; die Dateien nur lesbar mounten und der Bridge-UID/GID Leserechte geben. Die `.env` privat halten.
+
+Alte Namen (letzte Spalte) werden weiterhin akzeptiert. Nichtleere neue Namen haben Vorrang. Beide Namen entfernen oder leer lassen, um bearbeitbare Web-Einstellungen zu nutzen. Der OpenTodo-Server besitzt weitere, nicht von der Bridge verwaltete Optionen.
 
 ## OpenTodo (vollständigen API-Token in den Einstellungen erstellen)
 
@@ -15,7 +36,7 @@ Die alten Namen (letzte Spalte) werden weiterhin akzeptiert. Nichtleere neue Nam
 | `OPENTODO_EXPECTED_VERSION` | leer | Optionale exakte Vorgabe der Serverversion; leer = automatische Kompatibilitätsprüfung. | — |
 | `OPENTODO_DATA_VOLUME` | `tasknotes-bridge_opentodo-data` | Name des vorhandenen Server-Datenvolumes (nur Compose). | — |
 | `OPENTODO_BASE_URL` | leer | Öffentliche Server-URL; bei Neuinstallation setzen. | — |
-| `OPENTODO_SETUP_TOKEN` | leer | Zufälliger initialer Setup-Token (mind. 16 Zeichen); für die Kontoerstellung auf einem neuen Server erforderlich. | — |
+| `OPENTODO_SETUP_TOKEN` | leer | Zufälliger initialer Setup-Token (mind. 16 Zeichen); schützt die Ersteinrichtung eines neuen Servers. Im Schnellstart empfohlen. | — |
 | `OPENTODO_BIND` | `127.0.0.1` | Host-Bind-Adresse des mitgelieferten Servers. | — |
 | `OPENTODO_PORT` | `8082` | Host-Port des mitgelieferten Servers (Container: 8080). | — |
 | `OPENTODO_WEBHOOKS_ALLOW_PRIVATE` | `false` | Private Webhook-/Kalenderziele auf dem mitgelieferten Server erlauben; Risiken vorher prüfen. | — |
@@ -60,7 +81,7 @@ Die alten Namen (letzte Spalte) werden weiterhin akzeptiert. Nichtleere neue Nam
 | `BRIDGE_OBSIDIAN_VAULT_NAME` | leer | Exakter Vault-Name auf dem Gerät für Obsidian-Links. | `OBSIDIAN_VAULT_NAME` |
 | `BRIDGE_TASKNOTES_IMPORT_ORPHANS` | `false` | Ausdrücklicher einmaliger Import verwaister IDs, nur mit neuem State und leerem Ziel. | `TASKNOTES_IMPORT_ORPHANS` |
 | `BRIDGE_TASKNOTES_DRY_RUN` | `true` | true = nur Vorschau; false = echte Synchronisation. | `TASKNOTES_DRY_RUN` |
-| `BRIDGE_TASKNOTES_MAX_DELETES` | `0` | Alte Obergrenze für unbestätigt verschwundene aktive Notizen; 0 blockiert diese (nicht bestätigte endgültige Löschungen). | `TASKNOTES_MAX_DELETES` |
+| `BRIDGE_TASKNOTES_MAX_DELETES` | `0` | Alte Obergrenze für unbestätigt verschwundene aktive Notizen; 0 blockiert diese, nicht aber bestätigte endgültige Löschungen. | `TASKNOTES_MAX_DELETES` |
 | `BRIDGE_DELETE_PROTECTION` | `false` | Optionaler Schutz vor bestätigten endgültigen Löschungen in beiden Richtungen. | — |
 | `BRIDGE_DELETE_MAX_COUNT` | `50` | Maximale Anzahl endgültiger Löschungen pro Durchlauf bei aktiviertem Schutz. | — |
 | `BRIDGE_DELETE_MAX_PERCENT` | `50` | Maximaler Anteil zuvor verknüpfter Aufgaben (aktiv und archiviert) pro Durchlauf bei aktiviertem Schutz. | — |
