@@ -7,7 +7,6 @@ on:
       - 'internal/vault/**'
       - 'internal/cli/**'
       - 'deploy/tasknotes-bridge/**'
-      - '.github/workflows/tasknotes-bridge-release.yml'
   workflow_dispatch:
     inputs:
       release_commit:
