@@ -47,16 +47,6 @@ jobs:
           sed -i '/This repository is currently a fork because/c\This standalone repository contains the bridge changes to a pinned upstream CLI. It is not the official OpenTodo distribution. For upstream documentation and releases visit [OpenTodoApp/OpenTodo](https://github.com/OpenTodoApp/OpenTodo).' README.md
           sed -i '/Dieses Repository ist derzeit ein Fork/c\Dieses eigenständige Repository enthält die Bridge-Änderungen an einem festgelegten OpenTodo-CLI-Stand. Das [Originalprojekt](https://github.com/OpenTodoApp/OpenTodo) bleibt unabhängig.' README.de.md
           printf '%s\n' '# Source layout' '' 'Bridge-specific files and modified upstream files are stored here. Unmodified upstream dependencies are fetched at the exact commit in UPSTREAM_COMMIT by scripts/assemble.sh. The upstream AGPL-3.0 license applies; upstream attribution and file headers are retained.' '' 'Build with scripts/assemble.sh /tmp/bridge-build, then run Docker or Go builds from that directory. The old fork retains historical commits and releases.' > SOURCE-LAYOUT.md
-          cp "$RUNNER_TEMP/old/.github/workflows/tasknotes-bridge-release.yml" .github/workflows/tasknotes-bridge-release.yml
-          python3 - <<'PY'
-          from pathlib import Path
-          p=Path('.github/workflows/tasknotes-bridge-release.yml')
-          s=p.read_text().replace('tasknotes-webdav','main').replace('asraelvudogel/OpenTodo','asraelvudogel/OpenTodo-TaskNotes-Bridge')
-          s=s.replace("github.event_name == 'workflow_dispatch'\n    runs-on", "github.event_name == 'workflow_dispatch'\n    runs-on")
-          s=s.replace("      - uses: actions/setup-go@", "      - name: Assemble pinned upstream source\n        run: |\n          scripts/assemble.sh /tmp/bridge-build\n          cp -an /tmp/bridge-build/. .\n      - uses: actions/setup-go@")
-          s=s.replace("      - name: Check release tag", "      - name: Assemble pinned upstream source\n        run: |\n          scripts/assemble.sh /tmp/bridge-build\n          cp -an /tmp/bridge-build/. .\n      - name: Check release tag")
-          p.write_text(s)
-          PY
           git config user.name github-actions[bot]
           git config user.email 41898282+github-actions[bot]@users.noreply.github.com
           git add .
