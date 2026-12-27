@@ -1,9 +1,6 @@
 #!/bin/sh
 set -eu
 umask 077
-interval="${SYNC_INTERVAL_SECONDS:-30}"
-case "$interval" in ''|*[!0-9]*) echo "Invalid sync interval" >&2; exit 2;; esac
-[ "$interval" -ge 5 ] || exit 2
 mkdir -p /data/bridge
 . /compatibility.sh
 . /storage.sh
@@ -18,7 +15,7 @@ if [ "$#" -gt 0 ]; then
     case "$arg" in --server|--server=*|-server|-server=*|--profile|--profile=*|-profile|-profile=*|--workspace|--workspace=*|-workspace|-workspace=*) echo "Manual server/profile/workspace overrides bypass configured compatibility identity; use environment configuration instead" >&2; exit 2;; esac
   done
   if ! compat_gate; then echo "Bridge compatibility blocked: $compat_detail" >&2; exit 1; fi
-  export TASKNOTES_DRY_RUN="${TASKNOTES_DRY_RUN:-true}"
+  export BRIDGE_TASKNOTES_DRY_RUN="${BRIDGE_TASKNOTES_DRY_RUN:-true}"
   exec ot vault webdav "$@"
 fi
 trap 'exit 0' TERM INT
@@ -40,8 +37,6 @@ if [ -r "$status" ]; then
   previous_reason=$(jq -r '.reason // empty' "$status" 2>/dev/null || true)
   previous_digest=$(jq -r '.diagnostic_digest // empty' "$status" 2>/dev/null || true)
 fi
-mode=sync
-case "$(printf %s "${TASKNOTES_DRY_RUN:-false}" | tr "[:upper:]" "[:lower:]" | tr -d "[:space:]")" in true|TRUE|1|yes|YES|on|ON) mode=dry-run;; esac
 while :; do
   if ! admin_read_settings; then
     echo "Bridge: invalid administration settings; refusing to sync" >&2
@@ -53,7 +48,7 @@ while :; do
     continue
   fi
   mode=sync
-  if truthy "$TASKNOTES_DRY_RUN"; then mode=dry-run; fi
+  if truthy "$BRIDGE_TASKNOTES_DRY_RUN"; then mode=dry-run; fi
   # Do not consume a queued request before the existing sync lease is held.
   if [ -e "$admin_dir/admin-paused.json" ] && [ ! -e "$admin_dir/admin-request.json" ]; then
     admin_wait 1
@@ -94,8 +89,8 @@ while :; do
   report_ok=false
   if [ "$gate_ok" = true ]; then
     sync_rc=0
-    if [ "$mode" = dry-run ]; then TASKNOTES_DRY_RUN=true ot --json vault webdav >"$out" 2>"$err" || sync_rc=$?
-    else TASKNOTES_DRY_RUN=false ot --json vault webdav >"$out" 2>"$err" || sync_rc=$?; fi
+    if [ "$mode" = dry-run ]; then BRIDGE_TASKNOTES_DRY_RUN=true ot --json vault webdav >"$out" 2>"$err" || sync_rc=$?
+    else BRIDGE_TASKNOTES_DRY_RUN=false ot --json vault webdav >"$out" 2>"$err" || sync_rc=$?; fi
   fi
   if [ "$sync_rc" = 0 ] && jq -e 'type == "object" and ([.tasks,.created,.updated,.trashed,.written,.conflicts,.cursor] | all(type=="number" and .>=0 and floor==.)) and ((.quarantined // 0)|type=="number" and .>=0 and floor==.) and has("warnings") and (.warnings==null or ((.warnings|type)=="array" and all(.warnings[]; type=="string")))' "$out" >/dev/null; then
     report_ok=true

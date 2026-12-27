@@ -12,7 +12,7 @@ import (
 
 func TestAdministration(t *testing.T) {
 	dir := t.TempDir()
-	env := map[string]string{"LOG_LEVEL": "INFO", "GOTIFY_URL": "https://private-gotify.example", "GOTIFY_TOKEN": "secret", "NTFY_URL": "https://private-ntfy.example", "NTFY_TOPIC": "private-topic", "NTFY_TOKEN": "secret", "NTFY_ERROR_AFTER": "4", "WEBDAV_PASSWORD": "secret"}
+	env := map[string]string{"BRIDGE_LOG_LEVEL": "INFO", "BRIDGE_GOTIFY_URL": "https://private-gotify.example", "BRIDGE_GOTIFY_TOKEN": "secret", "BRIDGE_NTFY_URL": "https://private-ntfy.example", "BRIDGE_NTFY_TOPIC": "private-topic", "BRIDGE_NTFY_TOKEN": "secret", "BRIDGE_NTFY_ERROR_AFTER": "4", "BRIDGE_WEBDAV_PASSWORD": "secret", "ARCHIVE_MAX_COUNT": "999"}
 	a := &Admin{Dir: dir, User: "admin", Password: "a very long random password", Env: func(k string) string { return env[k] }}
 	h := a.Handler()
 	req := func(method, path, body string, auth, csrf bool) *httptest.ResponseRecorder {

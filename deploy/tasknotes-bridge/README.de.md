@@ -2,7 +2,7 @@
 
 [English](README.md) · [Projektstartseite](../../README.de.md) · [Alle Umgebungsvariablen](CONFIGURATION.de.md)
 
-Diese Anleitung setzt voraus, dass du auf deinem Docker-Host ein Terminal öffnen und eine Compose-Datei bearbeiten kannst, aber noch nie eine Bridge eingerichtet hast. Die Beispiele beschreiben die Konfiguration der Beta 0.3.1. Verwende die Dateien aus demselben **veröffentlichten** [Release](https://github.com/asraelvudogel/OpenTodo-TaskNotes-Bridge/releases) wie dein Docker-Image. Eine Versionsnummer im Quellcode allein bedeutet noch nicht, dass das Image erschienen ist.
+Diese Anleitung setzt voraus, dass du auf deinem Docker-Host ein Terminal öffnen und eine Compose-Datei bearbeiten kannst, aber noch nie eine Bridge eingerichtet hast. Die Beispiele beschreiben die Konfiguration der Beta 0.4.0. Verwende die Dateien aus demselben **veröffentlichten** [Release](https://github.com/asraelvudogel/OpenTodo-TaskNotes-Bridge/releases) wie dein Docker-Image. Eine Versionsnummer im Quellcode allein bedeutet noch nicht, dass das Image erschienen ist.
 
 ## Quick Start
 
@@ -209,13 +209,19 @@ Um Änderungen zu stoppen, führe `docker compose stop tasknotes-bridge` aus (ni
 ## Updates und Wartung
 
 - **Backup:** Sichere Vault, OpenTodo-Daten und das separate Docker-Volume der Bridge (im Container unter `/data`). Darin stehen unter anderem die Zuordnung der Aufgaben-IDs, der Fortschritt noch nicht abgeschlossener Schreibvorgänge (Journal) und der Verlauf. Stoppe die Bridge, bevor du das Volume kopierst. Lösche es nicht zur Fehlerbehebung.
-- **Update:** Lies die [Release-Hinweise](https://github.com/asraelvudogel/OpenTodo-TaskNotes-Bridge/releases), stoppe die Bridge und sichere zuerst deine Daten. Setze `BRIDGE_IMAGE` auf die neue veröffentlichte Version. Behalte vorhandene Volumes, Speicherart, Konto und Aufgabenordner bei. Mache vor dem Neustart einen Dry-Run wie in Schritt 5. Die Bridge bietet feste Tags und mitwandernde Tags wie `0.3` und `latest` für aktuelle reguläre Releases. Eine feste Version erleichtert die Wiederherstellung; ein Pull allein erneuert keinen laufenden Container.
+- **Update:** Lies die [Release-Hinweise](https://github.com/asraelvudogel/OpenTodo-TaskNotes-Bridge/releases), stoppe die Bridge und sichere zuerst deine Daten. Setze `BRIDGE_IMAGE` auf die neue veröffentlichte Version. Behalte vorhandene Volumes, Speicherart, Konto und Aufgabenordner bei. Mache vor dem Neustart einen Dry-Run wie in Schritt 5. Die Bridge bietet feste Tags und mitwandernde Tags wie `0.4` und `latest` für aktuelle reguläre Releases. Eine feste Version erleichtert die Wiederherstellung; ein Pull allein erneuert keinen laufenden Container.
 - **Familien:** Die Bridge nutzt die Berechtigungen des konfigurierten OpenTodo-Kontos sowie die gewählten Vault-Ordner. Sie ist keine Mehrbenutzerverwaltung; private Aufgaben sind nicht zwangsläufig privat, wenn du deinen Vault teilst. Betreibe niemals zwei Bridges gegen dasselbe Konto/denselben Ordner. Nutze für eine separate Instanz ein eigenes Konto, einen eigenen Ordner, ein eigenes Compose-Projekt und ein anderes `BRIDGE_DATA_VOLUME` (ggf. auch einen anderen Admin-Port).
 - **Vom Test-Vault zu echten Daten oder von lokal zu WebDAV wechseln:** Stoppe die alte Instanz. Verwende getrennten, neuen Bridge-State für die andere Identität. Überschreibe oder verwirf keine noch offenen Journale. Prüfe einen neuen Dry-Run vor dem Freigeben von Schreibzugriffen.
 
+### Update von 0.3.x auf 0.4.0
+
+**Konfigurationsänderung:** Es werden nur noch die Namen mit `BRIDGE_`- bzw. `OPENTODO_`-Präfix unterstützt. Stoppe die Bridge und sichere Vault, OpenTodo und Bridge-Volume. Verwende die neuen Compose-Dateien. Prüfe deine bisherige `.env` anhand der [Konfigurationsreferenz](CONFIGURATION.de.md), z. B. `PUID` → `BRIDGE_PUID`, `WEBDAV_TASKS_URL` → `BRIDGE_WEBDAV_TASKS_URL`, `OT_COMPATIBILITY_MODE` → `BRIDGE_COMPATIBILITY_MODE`, `TZ` → `BRIDGE_TZ` bzw. `OPENTODO_TZ`. Falls du `warn` verwendet hast, wähle `auto` oder `strict`. Eine fehlgeschlagene Kompatibilitätsprüfung blockiert immer den Sync.
+
+Die alte Dockhand-Compose-Datei entfällt; nutze `docker-compose.yml` (bei lokalem Vault zusätzlich `docker-compose.local.yml`). Übernimm deine bisherigen Zugangsdaten und Volume-Namen, **nicht** die komplette Beispieldatei. Prüfe die Sicherheits- und Löschoptionen ausdrücklich und führe vor dem Neustart einen Dry-Run aus. Gespeicherte Web-Einstellungen, Aufgaben-Zuordnungen und Journale bleiben unverändert.
+
 ## Konfiguration
 
-Du musst nicht alle Umgebungsvariablen setzen. In der [vollständigen Konfigurationsreferenz](CONFIGURATION.de.md) findest du Standardwerte, optionale Einstellungen, alte Namen und Migrationshinweise. Die Benachrichtigungsdienste Gotify und ntfy sind optional; die Bridge funktioniert auch ohne sie. Mit `BRIDGE_OBSIDIAN_VAULT_NAME` kannst du Links nutzen, die deinen Vault in Obsidian öffnen.
+Du musst nicht alle Umgebungsvariablen setzen. In der [vollständigen Konfigurationsreferenz](CONFIGURATION.de.md) findest du Standardwerte, optionale Einstellungen und Hinweise zum Update. Die Benachrichtigungsdienste Gotify und ntfy sind optional; die Bridge funktioniert auch ohne sie. Mit `BRIDGE_OBSIDIAN_VAULT_NAME` kannst du Links nutzen, die deinen Vault in Obsidian öffnen.
 
 ## Was wird synchronisiert
 
@@ -248,6 +254,8 @@ Die Bridge prüft die Kompatibilität und bewahrt bei Fehlern ihren State auf. L
 Gotify und ntfy sind standardmäßig deaktiviert. Konfiguriere eine geschützte Server-URL und Token (bei ntfy zusätzlich das Topic) anhand der [Referenz](CONFIGURATION.de.md). Ab INFO und ausführlicher werden Titel endgültig gelöschter Aufgaben auch bei deaktivierten allgemeinen Titelmeldungen übertragen. Fehler beim Nachrichtenversand unterbrechen den Sync nicht. Der private Webverlauf speichert standardmäßig Aufgabentitel und unterstützte Feldänderungen.
 
 ## Release-Historie
+
+- **0.4.0:** ausschließlich kanonische ENV-Namen, Entfernen der redundanten Alt-Compose-Datei und des einmaligen Migrations-Workflows, keine Umgehung der Kompatibilitätsprüfung.
 
 - **0.3.1:** Eigenständige Projektdokumentation, zweisprachiger Einstieg für Docker-Einsteiger und klare Abgrenzung zum OpenTodo-Originalprojekt.
 

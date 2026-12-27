@@ -4,8 +4,8 @@
 admin_dir=/data/bridge
 admin_setting_names='SYNC_INTERVAL_SECONDS TASKNOTES_DRY_RUN TASKNOTES_MAX_DELETES DELETE_PROTECTION DELETE_MAX_COUNT DELETE_MAX_PERCENT ARCHIVE_WARN_COUNT ARCHIVE_WARN_PERCENT ARCHIVE_MAX_COUNT ARCHIVE_MAX_PERCENT LOG_LEVEL LOG_INCLUDE_TASK_TITLES LOG_INCLUDE_FIELD_CHANGES GOTIFY_LOG_LEVEL GOTIFY_NOTIFY_UNCHANGED GOTIFY_INCLUDE_TASK_TITLES GOTIFY_INCLUDE_FIELD_CHANGES GOTIFY_ERROR_AFTER GOTIFY_REMINDER_SECONDS NTFY_LOG_LEVEL NTFY_NOTIFY_UNCHANGED NTFY_INCLUDE_TASK_TITLES NTFY_INCLUDE_FIELD_CHANGES NTFY_ERROR_AFTER NTFY_REMINDER_SECONDS HISTORY_RETENTION_DAYS HISTORY_INCLUDE_TASK_TITLES HISTORY_INCLUDE_FIELD_CHANGES'
 admin_init() {
-  # Only these non-secret values are copied. ENV retains precedence.
-  admin_fixed=$(jq -nc --arg keys "$admin_setting_names" 'env|with_entries(select(.value!="" and (.key as $k|($keys|split(" ")|index($k))!=null)))') || return 1
+  # Persisted/API keys stay stable; only canonical non-secret ENV is copied.
+  admin_fixed=$(jq -nc --arg keys "$admin_setting_names" 'env|with_entries(select(.key|startswith("BRIDGE_")) | .key |= ltrimstr("BRIDGE_") | select(.value!="" and (.key as $k|($keys|split(" ")|index($k))!=null)))') || return 1
   rm -f "$admin_dir/admin-running.json"
   admin_pid=
   if truthy "${BRIDGE_WEB_ENABLED:-false}"; then
@@ -59,12 +59,11 @@ admin_read_settings() {
           *) [ "$value" -le 20000 ] || return 1;;
         esac;;
     esac
-    export "$name=$value"
+    export "BRIDGE_$name=$value"
   done <<VALUES
 $admin_values
 VALUES
-  interval=$SYNC_INTERVAL_SECONDS
-  observability_config
+  interval=$BRIDGE_SYNC_INTERVAL_SECONDS
 }
 admin_wait() {
   # A manual request is consumed within a second (even when paused).
@@ -91,11 +90,11 @@ admin_test() {
   if compat_identity && compat_strict && result=$(timeout 90 ot --json vault webdav --compatibility-check 2>/dev/null) &&
     printf %s "$result" | jq -e '.compatibility==1 and .created==0 and .updated==0 and .trashed==0' >/dev/null; then ot_result=ok; fi
   if storage_probe; then dav_result=ok; fi
-  if [ -n "${GOTIFY_URL:-}" ]; then
+  if [ -n "${BRIDGE_GOTIFY_URL:-}" ]; then
     gotify_result=failed
     if gotify_send "TaskNotes Bridge: test" "Connection test requested in the administration interface." 0; then gotify_result=ok; fi
   fi
-  if [ -n "${NTFY_URL:-}" ]; then
+  if [ -n "${BRIDGE_NTFY_URL:-}" ]; then
     ntfy_result=failed
     if ntfy_send "TaskNotes Bridge: test" "Connection test requested in the administration interface." 0; then ntfy_result=ok; fi
   fi
@@ -107,7 +106,7 @@ admin_record() {
   # Bound retained changes per event; titles and field names require separate
   # opt-in. Preserve all archival titles under the default cap.
   level=$(event_level) || return 1
-  jq -c --arg titles "$HISTORY_INCLUDE_TASK_TITLES" --arg fields "$HISTORY_INCLUDE_FIELD_CHANGES" --arg level "$level" '
+  jq -c --arg titles "$BRIDGE_HISTORY_INCLUDE_TASK_TITLES" --arg fields "$BRIDGE_HISTORY_INCLUDE_FIELD_CHANGES" --arg level "$level" '
     .level=$level | .change_count=(.changes|length) |
     .changes=([.changes[]|select(.kind=="archived" or .kind=="removed" or .kind=="deleted")]+[.changes[]|select(.kind!="archived" and .kind!="removed" and .kind!="deleted")])[:250] |
     .changes |= map(if $titles=="true" then . else del(.title) end | if $fields=="true" then . else del(.fields,.details) end)' "$event" > "$admin_dir/last-cycle.tmp" || return 1
@@ -119,5 +118,5 @@ admin_record() {
   size=$(wc -c < "$admin_dir/last-cycle.json") || return 1
   if [ "$size" -le 524288 ] && [ "$((bytes+size))" -le 16777216 ]; then cat "$admin_dir/last-cycle.json" >> "$history" || return 1; fi
   # Prune only our own date-named files; never touch sync state.
-  find "$admin_dir/history" -maxdepth 1 -type f -name '????-??-??.jsonl' -mtime "+$((HISTORY_RETENTION_DAYS-1))" -delete
+  find "$admin_dir/history" -maxdepth 1 -type f -name '????-??-??.jsonl' -mtime "+$((BRIDGE_HISTORY_RETENTION_DAYS-1))" -delete
 }

@@ -26,3 +26,18 @@ func TestVaultBridgeCompatibilityCheck(t *testing.T) {
 		t.Fatal("probe touched production task or state")
 	}
 }
+
+// An obsolete variable must not affect the bridge-specific CLI, even when
+// invoked directly rather than through Docker Compose.
+func TestVaultBridgeCanonicalEnvironment(t *testing.T) {
+	h := newHarness(t)
+	h.login()
+	h.env["TASKNOTES_MAX_DELETES"] = "invalid"
+	dir := t.TempDir()
+	args := []string{"vault", "webdav", "--compatibility-check", "--data-dir", dir}
+	h.mustRun(args...)
+	h.env["BRIDGE_TASKNOTES_MAX_DELETES"] = "invalid"
+	if code, _, _ := h.run(args...); code == 0 {
+		t.Fatal("invalid canonical configuration was accepted")
+	}
+}

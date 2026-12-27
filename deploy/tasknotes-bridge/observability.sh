@@ -5,12 +5,6 @@ level_number() {
 }
 enabled_level() { [ "$(level_number "$1")" -le "$(level_number "$2")" ]; }
 truthy() { case "$1" in true|TRUE|1|yes|YES|on|ON) return 0;; *) return 1;; esac; }
-observability_config() {
-  LOG_LEVEL=$(printf %s "${LOG_LEVEL:-INFO}" | tr '[:lower:]' '[:upper:]')
-  GOTIFY_LOG_LEVEL=$(printf %s "${GOTIFY_LOG_LEVEL:-WARNING}" | tr '[:lower:]' '[:upper:]')
-  NTFY_LOG_LEVEL=$(printf %s "${NTFY_LOG_LEVEL:-WARNING}" | tr '[:lower:]' '[:upper:]')
-  level_number "$LOG_LEVEL" >/dev/null && level_number "$GOTIFY_LOG_LEVEL" >/dev/null && level_number "$NTFY_LOG_LEVEL" >/dev/null
-}
 # The event includes no raw CLI stderr, warnings, IDs, files, op payloads,
 # credentials or arbitrary text. Titles and field names are held only in the
 # private event tempfile; further sinks must opt in.
@@ -32,7 +26,7 @@ cycle_event() {
   fi
 }
 event_level() {
-  jq -r 'if .success==false then "ERROR" elif .reason!="ok" or .compatibility=="warning" or .warnings>0 or .archive_warning then "WARNING" elif ([.created,.updated,.trashed,.written,.archived,.removed,(.changes|length)]|any(.>0)) then "INFO" else "DEBUG" end' "$event"
+  jq -r 'if .success==false then "ERROR" elif .reason!="ok" or .warnings>0 or .archive_warning then "WARNING" elif ([.created,.updated,.trashed,.written,.archived,.removed,(.changes|length)]|any(.>0)) then "INFO" else "DEBUG" end' "$event"
 }
 event_message() {
   # $1 include titles, $2 include changed field names, $3 trace
@@ -54,15 +48,15 @@ event_message() {
 }
 log_cycle() {
   severity=$(event_level) || return 1
-  enabled_level "$severity" "$LOG_LEVEL" || return 0
+  enabled_level "$severity" "$BRIDGE_LOG_LEVEL" || return 0
   lt=false lf=false trace=false
-  if enabled_level DEBUG "$LOG_LEVEL"; then
-    truthy "${LOG_INCLUDE_TASK_TITLES:-false}" && lt=true
-    truthy "${LOG_INCLUDE_FIELD_CHANGES:-false}" && lf=true
+  if enabled_level DEBUG "$BRIDGE_LOG_LEVEL"; then
+    truthy "${BRIDGE_LOG_INCLUDE_TASK_TITLES:-false}" && lt=true
+    truthy "${BRIDGE_LOG_INCLUDE_FIELD_CHANGES:-false}" && lf=true
   fi
-  [ "$LOG_LEVEL" != TRACE ] || trace=true
+  [ "$BRIDGE_LOG_LEVEL" != TRACE ] || trace=true
   # The existing error summaries remain deduplicated; DEBUG/TRACE still
   # reports every attempted cycle and any change.
-  if [ "$severity" = ERROR ] && ! enabled_level DEBUG "$LOG_LEVEL"; then return 0; fi
+  if [ "$severity" = ERROR ] && ! enabled_level DEBUG "$BRIDGE_LOG_LEVEL"; then return 0; fi
   printf '%s: %s\n' "$severity" "$(event_message "$lt" "$lf" "$trace")"
 }

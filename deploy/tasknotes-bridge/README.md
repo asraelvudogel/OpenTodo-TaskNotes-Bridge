@@ -2,7 +2,7 @@
 
 [Deutsch](README.de.md) · [Project home](../../README.md) · [All environment variables](CONFIGURATION.md)
 
-This guide assumes you know how to open a terminal on your Docker host and edit a Compose file, but have not used a bridge before. The examples describe the 0.3.1 beta configuration. Use the files from the same **published** [release](https://github.com/asraelvudogel/OpenTodo-TaskNotes-Bridge/releases) as your image; a version in the source tree is not necessarily published yet.
+This guide assumes you know how to open a terminal on your Docker host and edit a Compose file, but have not used a bridge before. The examples describe the 0.4.0 beta configuration. Use the files from the same **published** [release](https://github.com/asraelvudogel/OpenTodo-TaskNotes-Bridge/releases) as your image; a version in the source tree is not necessarily published yet.
 
 ## Quick start
 
@@ -209,13 +209,19 @@ To stop changes immediately, run `docker compose stop tasknotes-bridge` (never `
 ## Updates and maintenance
 
 - **Backup:** keep the original vault, OpenTodo data and the bridge's separate Docker volume (mounted as `/data`) backed up. The latter holds the link between task IDs, progress of unfinished writes and history. Stop the bridge before copying its volume. Do not delete it to fix a problem.
-- **Update:** review [release notes](https://github.com/asraelvudogel/OpenTodo-TaskNotes-Bridge/releases), stop the bridge and back up first. Set `BRIDGE_IMAGE` to the new published version, keep the same existing volumes, backend, account and task folder. Run a dry-run as in step 5 before starting again. The bridge supports fixed tags and floating tags such as `0.3` and `latest` for current regular releases. A fixed version makes recovery easier; pulling a floating tag alone does not recreate a container.
+- **Update:** review [release notes](https://github.com/asraelvudogel/OpenTodo-TaskNotes-Bridge/releases), stop the bridge and back up first. Set `BRIDGE_IMAGE` to the new published version, keep the same existing volumes, backend, account and task folder. Run a dry-run as in step 5 before starting again. The bridge supports fixed tags and floating tags such as `0.4` and `latest` for current regular releases. A fixed version makes recovery easier; pulling a floating tag alone does not recreate a container.
 - **Families:** the bridge uses the rights of its configured OpenTodo account and chosen vault folders. It is not a multi-user account manager; don't assume that private tasks remain private if the vault is shared. Never run two bridges against the same account/folder. For a separate instance use a different account, folder, Compose project and `BRIDGE_DATA_VOLUME` (and different admin port if enabled).
 - **Changing from a test to a real vault or from local to WebDAV:** stop the old instance and use fresh, separate bridge state for the different identity. Do not overwrite or discard a pending journal. Review a new dry-run before allowing writes.
 
+### Upgrade from 0.3.x to 0.4.0
+
+**Breaking configuration change:** only names prefixed with `BRIDGE_` or `OPENTODO_` are supported. Stop the bridge and back up your vault, OpenTodo and bridge volume. Use the new Compose files. Check your existing `.env` against the [environment reference](CONFIGURATION.md), e.g. `PUID` → `BRIDGE_PUID`, `WEBDAV_TASKS_URL` → `BRIDGE_WEBDAV_TASKS_URL`, `OT_COMPATIBILITY_MODE` → `BRIDGE_COMPATIBILITY_MODE`, `TZ` → `BRIDGE_TZ` and/or `OPENTODO_TZ`. If you used `warn`, select `auto` or `strict` instead. A failed compatibility check always blocks sync.
+
+The old Dockhand Compose file is gone; use `docker-compose.yml` (plus `docker-compose.local.yml` for local vaults). Keep your existing credentials and volume names, **not** the entire example file. Review safety and deletion settings explicitly and run a dry-run before restarting. Saved web settings, task identities and pending journals stay unchanged.
+
 ## Configuration
 
-You do not need to set all environment variables. The [complete environment reference](CONFIGURATION.md) lists defaults, optional settings, old names and migration details. Gotify and ntfy notifications are optional; the bridge works without either. You can also use `BRIDGE_OBSIDIAN_VAULT_NAME` for links that open your vault in Obsidian.
+You do not need to set all environment variables. The [complete environment reference](CONFIGURATION.md) lists defaults, optional settings and upgrade details. Gotify and ntfy notifications are optional; the bridge works without either. You can also use `BRIDGE_OBSIDIAN_VAULT_NAME` for links that open your vault in Obsidian.
 
 ## What is synchronized
 
@@ -238,7 +244,7 @@ Configure an existing archive folder in TaskNotes (enable moving archived tasks)
 
 - Archiving is reversible: in OpenTodo the task moves to Trash; in TaskNotes the file moves to the archive.
 - Confirmed permanent deletion is synchronized in both directions. Emptying Trash in OpenTodo can remove unchanged linked Markdown files; deleting a previously linked archived file can permanently remove its corresponding trashed task in OpenTodo.
-- Missing active files are treated differently; by default the legacy unverified-removal limit blocks them. Conflicting edits, restores or incomplete inventories block unsafe permanent changes.
+- Missing active files are treated differently; by default the unverified-removal limit blocks them. Conflicting edits, restores or incomplete inventories block unsafe permanent changes.
 - The optional permanent-deletion protection is **off by default**. The quick start deliberately enables it: by default with protection enabled, the bridge caps permanent deletions at 50 tasks and 50% of previously linked tasks per cycle. Archive caps are separate. Protection and a preview do not replace backups.
 
 ### Advanced operation
@@ -249,6 +255,8 @@ Gotify and ntfy are disabled by default. Configure a protected server URL and to
 
 ## Release notes
 
+- **0.4.0:** canonical environment names only, remove the duplicate deployment file and one-time migration workflow, fail-closed compatibility checks.
+
 - **0.3.1:** Dedicated project documentation, bilingual beginner-friendly installation guidance, and explicit separation from upstream OpenTodo.
 
 - **0.3.0:** directional sync reports, permanent deletion in both directions, optional deletion protection, German configuration reference and floating release tags.
@@ -256,4 +264,4 @@ Gotify and ntfy are disabled by default. Configure a protected server URL and to
 - **0.2.0–0.2.1:** optional web administration, history, Gotify/ntfy and adjustable observability.
 - **0.1.x:** TaskNotes property mapping, reversible archives, privilege drop, ETag/lock recovery, compatibility checks and quarantine.
 
-Full history and published images: [GitHub Releases](https://github.com/asraelvudogel/OpenTodo-TaskNotes-Bridge/releases). Releases are tested by CI; the workflow publishes versioned amd64/arm64 images and the `0.3` / `latest` aliases for current regular releases only after checks succeed.
+Full history and published images: [GitHub Releases](https://github.com/asraelvudogel/OpenTodo-TaskNotes-Bridge/releases). Releases are tested by CI; the workflow publishes versioned amd64/arm64 images and the `0.4` / `latest` aliases for current regular releases only after checks succeed.

@@ -1,8 +1,8 @@
 #!/bin/sh
 # Sourced by the entrypoint and independently by the read-only healthcheck.
 # Only the entrypoint calls the gate and writes approval metadata.
-compat_mode=${OT_COMPATIBILITY_MODE:-auto}
-compat_recheck=${OT_COMPATIBILITY_RECHECK_SECONDS:-3600}
+compat_mode=${BRIDGE_COMPATIBILITY_MODE:-auto}
+compat_recheck=${BRIDGE_COMPATIBILITY_RECHECK_SECONDS:-3600}
 compat_file=/data/bridge/compatibility.json
 compat_key=
 compat_version=
@@ -13,7 +13,7 @@ compat_fail() { compat_detail=$1; compat_state=blocked; return 1; }
 
 compat_identity() {
   compat_key=; compat_version=; compat_sha=
-  case "$compat_mode" in auto|strict|warn) ;; *) compat_fail "Invalid BRIDGE_COMPATIBILITY_MODE"; return 1;; esac
+  case "$compat_mode" in auto|strict) ;; *) compat_fail "Invalid BRIDGE_COMPATIBILITY_MODE"; return 1;; esac
   case "$compat_recheck" in ''|0*|*[!0-9]*) compat_fail "Invalid BRIDGE_COMPATIBILITY_RECHECK_SECONDS"; return 1;; esac
   [ "${#compat_recheck}" -le 8 ] && [ "$compat_recheck" -ge 60 ] || { compat_fail "Compatibility recheck interval must be at least 60 seconds"; return 1; }
   [ -n "${OPENTODO_URL:-}" ] && [ -n "${OPENTODO_TOKEN:-}" ] || { compat_fail "OpenTodo URL/token missing"; return 1; }
@@ -41,17 +41,6 @@ compat_strict() {
       compat_fail "Strict mode: CLI fingerprint or server version is not approved by this image/pin"; return 1
     fi
   }
-}
-
-compat_rejected() {
-  compat_detail=$1
-  if [ "$compat_mode" = warn ]; then
-    compat_state=warning
-    echo "Bridge compatibility WARNING: $compat_detail; continuing by explicit warn policy" >&2
-    return 0
-  fi
-  compat_state=blocked
-  return 1
 }
 
 compat_gate() {
@@ -84,7 +73,7 @@ compat_gate() {
        .schemas.vault_report.properties.compatibility.type=="integer" and
        any(.exit_codes[]; .name=="ok" and .code==0)
      ' >/dev/null 2>&1; then
-    compat_rejected "ot CLI command/JSON schema incompatible"; return $?
+    compat_fail "ot CLI command/JSON schema incompatible"; return $?
   fi
   # A separate CLI path runs authentication, an OpenAPI read and an empty-op exchange only.
   # Never log its raw stdout/stderr (the latter may hold account details).
@@ -97,7 +86,7 @@ compat_gate() {
       "incompatible OpenTodo API schema: sync request"|"incompatible OpenTodo API schema: sync response"|"incompatible OpenTodo API schema: op value"|"incompatible OpenTodo API schema: document unavailable"|"incompatible OpenTodo API schema: invalid document") ;;
       *) detail="OpenTodo API compatibility probe failed (account/scope, encryption, schema or sync reply)";;
     esac
-    compat_rejected "$detail"; return $?
+    compat_fail "$detail"; return $?
   fi
   checked_key=$compat_key
   compat_identity || return 1

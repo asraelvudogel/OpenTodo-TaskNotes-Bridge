@@ -49,7 +49,7 @@ case "$*" in
     [ "${TEST_BAD_PROBE:-0}" = 0 ] || exit 1
     echo '{"compatibility":1,"written":0,"created":0,"updated":0,"trashed":0,"conflicts":0}';;
   *) echo sync >> "$CALLS"
-    printf "%s\n" "${TASKNOTES_DRY_RUN:-false}" > "$CALLS.mode"
+    printf "%s\n" "${BRIDGE_TASKNOTES_DRY_RUN:-false}" > "$CALLS.mode"
     case "${TEST_SYNC:-ok}" in
       archive) echo '{"tasks":20,"written":5,"created":0,"updated":0,"trashed":5,"conflicts":0,"warnings":[],"cursor":3,"bridge":{"active":15,"archived":5,"removed":0,"archive_warning":true,"changes":[{"kind":"archived","direction":"TaskNotes → OpenTodo","title":"Archive title","fields":["deleted_at","priority"],"details":[{"field":"priority","before":"2","after":"1"}]}]}}';;
       degraded) echo '{"tasks":2,"written":1,"created":0,"updated":0,"trashed":0,"conflicts":0,"quarantined":1,"warnings":["TaskNote quarantined: \"private filename.md\" (missing YAML)"],"cursor":2}';;
@@ -62,8 +62,8 @@ case "$*" in
 esac
 MOCK
 chmod +x "$tmp/bin/"*
-export PATH="$tmp/bin:$PATH" OPENTODO_URL=http://fixture OPENTODO_TOKEN=test WEBDAV_TASKS_URL=https://fixture/tasks WEBDAV_USERNAME=test WEBDAV_PASSWORD=test OPENTODO_EXPECTED_VERSION= OT_COMPATIBILITY_MODE=auto
-export TASKNOTES_DRY_RUN=false
+export PATH="$tmp/bin:$PATH" OPENTODO_URL=http://fixture OPENTODO_TOKEN=test BRIDGE_WEBDAV_TASKS_URL=https://fixture/tasks BRIDGE_WEBDAV_USERNAME=test BRIDGE_WEBDAV_PASSWORD=test OPENTODO_EXPECTED_VERSION= BRIDGE_COMPATIBILITY_MODE=auto
+export BRIDGE_TASKNOTES_DRY_RUN=false
 export PUSHES="$tmp/pushes"
 export NTFY_PUSHES="$tmp/ntfy-pushes"
 touch "$PUSHES" "$NTFY_PUSHES"
@@ -147,12 +147,12 @@ TEST_SYNC=incompatible; export TEST_SYNC
 entry; assert_reason compatibility; bad
 unset TEST_SYNC
 entry; check
-# Explicit pin is not bypassed even by warn.
-OPENTODO_EXPECTED_VERSION=1.25.2 OT_COMPATIBILITY_MODE=warn; export OPENTODO_EXPECTED_VERSION OT_COMPATIBILITY_MODE
+# Invalid former warn mode and a failed probe must block synchronization.
+OPENTODO_EXPECTED_VERSION=1.25.2 BRIDGE_COMPATIBILITY_MODE=warn; export OPENTODO_EXPECTED_VERSION BRIDGE_COMPATIBILITY_MODE
 before=$(count sync)
 entry; assert_reason compatibility; bad
 [ "$(count sync)" = "$before" ]
-OPENTODO_EXPECTED_VERSION= OT_COMPATIBILITY_MODE=strict; export OPENTODO_EXPECTED_VERSION OT_COMPATIBILITY_MODE
+OPENTODO_EXPECTED_VERSION= BRIDGE_COMPATIBILITY_MODE=strict; export OPENTODO_EXPECTED_VERSION BRIDGE_COMPATIBILITY_MODE
 entry; assert_reason compatibility; bad
 [ "$(count sync)" = "$before" ]
 # Strict rejects changed CLI even when the server is pinned.
@@ -161,11 +161,14 @@ entry; assert_reason compatibility; bad
 [ "$(count sync)" = "$before" ]
 sha256sum "$tmp/bin/ot" | cut -d ' ' -f1 > "$tmp/image/ot.sha256"
 entry; check
-OT_COMPATIBILITY_MODE=warn TEST_BAD_PROBE=1; export OT_COMPATIBILITY_MODE TEST_BAD_PROBE
-entry; check
-jq -e '.compatibility=="warning"' "$status" >/dev/null
+BRIDGE_COMPATIBILITY_MODE=warn TEST_BAD_PROBE=1; export BRIDGE_COMPATIBILITY_MODE TEST_BAD_PROBE
+before=$(count sync)
+entry; assert_reason compatibility; bad
+[ "$(count sync)" = "$before" ]
+BRIDGE_COMPATIBILITY_MODE=auto; export BRIDGE_COMPATIBILITY_MODE
+entry; assert_reason compatibility; bad
+[ "$(count sync)" = "$before" ]
 unset TEST_BAD_PROBE
-OT_COMPATIBILITY_MODE=auto; export OT_COMPATIBILITY_MODE
 entry; check
 now=$(date +%s)
 record temporary-failure "$now" 2; check
@@ -187,7 +190,7 @@ echo "Compatibility and health regressions passed"
 
 # Optional Gotify, real entrypoint with stub endpoint. Count only successful
 # alert attempts; health remains independent of the notification transport.
-export GOTIFY_URL=https://gotify.fixture GOTIFY_TOKEN=fixture-app-token GOTIFY_REMINDER_SECONDS=0
+export BRIDGE_GOTIFY_URL=https://gotify.fixture BRIDGE_GOTIFY_TOKEN=fixture-app-token BRIDGE_GOTIFY_REMINDER_SECONDS=0
 push_count(){ wc -l < "$PUSHES" | tr -d ' '; }
 [ "$(push_count)" = 0 ]
 export TEST_SYNC=degraded
@@ -216,18 +219,18 @@ unset TEST_SYNC
 entry; check; [ "$(push_count)" = 7 ]
 echo "Gotify incident, recovery, deduplication and failure isolation regressions passed"
 
-export TEST_SYNC=archive GOTIFY_LOG_LEVEL=WARNING GOTIFY_INCLUDE_TASK_TITLES=true
+export TEST_SYNC=archive BRIDGE_GOTIFY_LOG_LEVEL=WARNING BRIDGE_GOTIFY_INCLUDE_TASK_TITLES=true
 entry; [ "$(push_count)" = 8 ]
 tail -1 "$PUSHES" | jq -e '.priority==5 and (.message|contains("Archive title"))' >/dev/null
-export GOTIFY_INCLUDE_TASK_TITLES=false
+export BRIDGE_GOTIFY_INCLUDE_TASK_TITLES=false
 entry; ! tail -1 "$PUSHES" | grep -q 'Archive title'
 unset TEST_SYNC
-export GOTIFY_LOG_LEVEL=DEBUG GOTIFY_NOTIFY_UNCHANGED=true
+export BRIDGE_GOTIFY_LOG_LEVEL=DEBUG BRIDGE_GOTIFY_NOTIFY_UNCHANGED=true
 entry; tail -1 "$PUSHES" | jq -e '.priority==0 and (.message|contains("Tasks: 1"))' >/dev/null
 echo "Archive warning, title opt-in and DEBUG no-change tests passed"
 
 # Persistence, ENV precedence, pause and single requested Dry-Run.
-export HISTORY_INCLUDE_TASK_TITLES=true
+export BRIDGE_HISTORY_INCLUDE_TASK_TITLES=true
 printf '%s
 ' '{"SYNC_INTERVAL_SECONDS":"45","ARCHIVE_MAX_COUNT":"77","LOG_LEVEL":"TRACE"}' > "$tmp/data/bridge/admin-settings.json"
 export TEST_SYNC=archive
@@ -250,7 +253,8 @@ printf '%s
 before=$(count sync); entry; [ "$(count sync)" = "$before" ]
 assert_reason configuration
 echo "Administration scheduler, history, pause, dry-run and connection test regressions passed"
-export LOG_LEVEL= GOTIFY_LOG_LEVEL= HISTORY_INCLUDE_TASK_TITLES=
+export BRIDGE_LOG_LEVEL= BRIDGE_GOTIFY_LOG_LEVEL= BRIDGE_HISTORY_INCLUDE_TASK_TITLES=
+export LOG_LEVEL=ERROR GOTIFY_LOG_LEVEL=TRACE HISTORY_INCLUDE_TASK_TITLES=false
 printf '%s\n' '{"LOG_LEVEL":"DEBUG","GOTIFY_LOG_LEVEL":"ERROR","HISTORY_INCLUDE_TASK_TITLES":"true"}' > "$tmp/data/bridge/admin-settings.json"
 export TEST_SYNC=archive
 entry
@@ -261,7 +265,7 @@ TEST_DAV_CODE=401; export TEST_DAV_CODE; bad; unset TEST_DAV_CODE
 rm "$tmp/data/bridge/admin-paused.json"
 echo "Blank ENV precedence and paused health passed"
 
-export TEST_SYNC=archive GOTIFY_LOG_LEVEL=DEBUG GOTIFY_INCLUDE_TASK_TITLES=false GOTIFY_INCLUDE_FIELD_CHANGES=true HISTORY_INCLUDE_FIELD_CHANGES=false
+export TEST_SYNC=archive BRIDGE_GOTIFY_LOG_LEVEL=DEBUG BRIDGE_GOTIFY_INCLUDE_TASK_TITLES=false BRIDGE_GOTIFY_INCLUDE_FIELD_CHANGES=true BRIDGE_HISTORY_INCLUDE_FIELD_CHANGES=false
 entry
 tail -1 "$PUSHES" | jq -e '(.message|contains("priority: 2 → 1")) and (.message|contains("Archive title")|not)' >/dev/null
 jq -e '.changes[0]|has("details")|not' "$tmp/data/bridge/last-cycle.json" >/dev/null
@@ -270,10 +274,10 @@ echo "Bounded before/after details and independent sink privacy passed"
 # ntfy-only, with persistent deduplication and recovery. No push by default.
 ntfy_count(){ wc -l < "$NTFY_PUSHES" | tr -d ' '; }
 [ "$(ntfy_count)" = 0 ]
-export GOTIFY_URL= NTFY_URL=https://ntfy.fixture NTFY_TOPIC=bridge-private NTFY_REMINDER_SECONDS=0
-export NTFY_TOKEN=wrong-token NTFY_TOKEN_FILE="$tmp/ntfy-token" TEST_NTFY_HEADER='Authorization: Bearer fixture-ntfy-token'
-printf '%s\n' fixture-ntfy-token > "$NTFY_TOKEN_FILE"
-export NTFY_LOG_LEVEL=WARNING TEST_SYNC=degraded
+export BRIDGE_GOTIFY_URL= BRIDGE_NTFY_URL=https://ntfy.fixture BRIDGE_NTFY_TOPIC=bridge-private BRIDGE_NTFY_REMINDER_SECONDS=0
+export BRIDGE_NTFY_TOKEN=wrong-token BRIDGE_NTFY_TOKEN_FILE="$tmp/ntfy-token" TEST_NTFY_HEADER='Authorization: Bearer fixture-ntfy-token'
+printf '%s\n' fixture-ntfy-token > "$BRIDGE_NTFY_TOKEN_FILE"
+export BRIDGE_NTFY_LOG_LEVEL=WARNING TEST_SYNC=degraded
 gotify_before=$(push_count)
 entry; [ "$(ntfy_count)" = 1 ]; [ "$(push_count)" = "$gotify_before" ]
 tail -1 "$NTFY_PUSHES" | jq -e '.topic=="bridge-private" and .priority==4 and (.message|contains("private filename")|not)' >/dev/null
@@ -282,14 +286,14 @@ unset TEST_SYNC
 entry; check; [ "$(ntfy_count)" = 2 ]
 tail -1 "$NTFY_PUSHES" | jq -e '.priority==2 and (.title|contains("recovered"))' >/dev/null
 # Count threshold, critical priority and reminders independent from Gotify.
-export NTFY_ERROR_AFTER=2 TEST_SYNC=transient
+export BRIDGE_NTFY_ERROR_AFTER=2 TEST_SYNC=transient
 entry; [ "$(ntfy_count)" = 2 ]
 entry; [ "$(ntfy_count)" = 3 ]
 tail -1 "$NTFY_PUSHES" | jq -e '.priority==5' >/dev/null
 unset TEST_SYNC
 entry; check; [ "$(ntfy_count)" = 4 ]
 # Both transports enabled; a failed ntfy delivery cannot suppress Gotify.
-export GOTIFY_URL=https://gotify.fixture GOTIFY_LOG_LEVEL=WARNING TEST_SYNC=degraded TEST_NTFY_CODE=503
+export BRIDGE_GOTIFY_URL=https://gotify.fixture BRIDGE_GOTIFY_LOG_LEVEL=WARNING TEST_SYNC=degraded TEST_NTFY_CODE=503
 entry; assert_reason degraded; [ "$(ntfy_count)" = 5 ]; [ "$(push_count)" = "$((gotify_before+1))" ]
 jq -e '.active=="" and .retry>0' "$tmp/data/bridge/ntfy.json" >/dev/null
 jq -e '.active=="degraded"' "$tmp/data/bridge/gotify.json" >/dev/null
@@ -300,10 +304,10 @@ entry; [ "$(ntfy_count)" = 6 ]
 unset TEST_SYNC
 entry; check; [ "$(ntfy_count)" = 7 ]
 # Independent privacy and quiet summary controls; include fields only when opted in.
-export NTFY_LOG_LEVEL=DEBUG NTFY_NOTIFY_UNCHANGED=true NTFY_INCLUDE_TASK_TITLES=true NTFY_INCLUDE_FIELD_CHANGES=true TEST_SYNC=archive
+export BRIDGE_NTFY_LOG_LEVEL=DEBUG BRIDGE_NTFY_NOTIFY_UNCHANGED=true BRIDGE_NTFY_INCLUDE_TASK_TITLES=true BRIDGE_NTFY_INCLUDE_FIELD_CHANGES=true TEST_SYNC=archive
 entry
 tail -1 "$NTFY_PUSHES" | jq -e '.priority==4 and (.message|contains("Archive title")) and (.message|contains("priority: 2 → 1"))' >/dev/null
-export NTFY_INCLUDE_TASK_TITLES=false NTFY_INCLUDE_FIELD_CHANGES=false
+export BRIDGE_NTFY_INCLUDE_TASK_TITLES=false BRIDGE_NTFY_INCLUDE_FIELD_CHANGES=false
 entry
 tail -1 "$NTFY_PUSHES" | jq -e '(.message|contains("Archive title")|not) and (.message|contains("priority: 2 → 1")|not)' >/dev/null
 unset TEST_SYNC
@@ -314,21 +318,21 @@ entry; [ "$(count sync)" = "$before" ]
 jq -e '.gotify=="ok" and .ntfy=="ok"' "$tmp/data/bridge/admin-test.json" >/dev/null
 # No secrets in persisted incident state or test results; target/topic change resets dedup.
 ! grep -q 'fixture-ntfy-token\|bridge-private\|wrong-token' "$tmp/data/bridge/ntfy.json" "$tmp/data/bridge/admin-test.json"
-export GOTIFY_URL= NTFY_LOG_LEVEL=WARNING TEST_SYNC=degraded
+export BRIDGE_GOTIFY_URL= BRIDGE_NTFY_LOG_LEVEL=WARNING TEST_SYNC=degraded
 entry; n=$(ntfy_count); entry; [ "$(ntfy_count)" = "$n" ]
-export NTFY_TOPIC=bridge-other
+export BRIDGE_NTFY_TOPIC=bridge-other
 entry; [ "$(ntfy_count)" = "$((n+1))" ]
 tail -1 "$NTFY_PUSHES" | jq -e '.topic=="bridge-other"' >/dev/null
 # Open topics: no credential header. Size cap preserves UTF-8 and clearly truncates.
-unset NTFY_TOKEN NTFY_TOKEN_FILE TEST_NTFY_HEADER
+unset BRIDGE_NTFY_TOKEN BRIDGE_NTFY_TOKEN_FILE TEST_NTFY_HEADER
 . "$tmp/notifications"
 long=$(jq -nr '"🌱" * 2000')
 ntfy_send "Test" "$long" 0
 tail -1 "$NTFY_PUSHES" | jq -e '.priority==1 and (.message|utf8bytelength<=4096) and (.message|contains("truncated"))' >/dev/null
 n=$(ntfy_count)
 # Unsafe destination/topic or a configured but unreadable token file is rejected.
-if NTFY_TOPIC='bad/topic' ntfy_send Test Test 0; then exit 1; fi
-if NTFY_URL='https://ntfy.fixture/?token=oops' ntfy_send Test Test 0; then exit 1; fi
-if NTFY_TOKEN_FILE="$tmp/missing-token" ntfy_send Test Test 0; then exit 1; fi
+if BRIDGE_NTFY_TOPIC='bad/topic' ntfy_send Test Test 0; then exit 1; fi
+if BRIDGE_NTFY_URL='https://ntfy.fixture/?token=oops' ntfy_send Test Test 0; then exit 1; fi
+if BRIDGE_NTFY_TOKEN_FILE="$tmp/missing-token" ntfy_send Test Test 0; then exit 1; fi
 [ "$(ntfy_count)" = "$n" ]
 echo "ntfy transport, title/field opt-in, independent incident/recovery, retry, token file and connection tests passed"

@@ -48,15 +48,17 @@ jobs:
           go-version-file: go.mod
       - run: go test ./internal/vault ./internal/cli
       - run: go build -trimpath ./cmd/ot
-      - name: Bridge admin build and tests (when present)
+      - name: Bridge administration build and tests
         run: |
-          if [ -d cmd/bridge-admin ]; then
-            go test ./cmd/bridge-admin
-            go build -trimpath ./cmd/bridge-admin
-          fi
+          go test ./cmd/bridge-admin
+          go build -trimpath ./cmd/bridge-admin
       - run: sh deploy/tasknotes-bridge/test-health.sh
       - run: docker compose --env-file deploy/tasknotes-bridge/.env.example -f deploy/tasknotes-bridge/docker-compose.yml config --quiet
       - run: BRIDGE_VAULT_HOST_PATH=/tmp docker compose --env-file deploy/tasknotes-bridge/.env.example -f deploy/tasknotes-bridge/docker-compose.yml -f deploy/tasknotes-bridge/docker-compose.local.yml config --quiet
+      - name: Reject old Compose environment fallbacks
+        run: |
+          BRIDGE_PUID= BRIDGE_WEBDAV_TASKS_URL= BRIDGE_SYNC_INTERVAL_SECONDS= BRIDGE_TASKNOTES_DRY_RUN= BRIDGE_TZ= OPENTODO_TZ= PUID=43 WEBDAV_TASKS_URL=https://legacy.invalid/tasks SYNC_INTERVAL_SECONDS=17 TASKNOTES_DRY_RUN=false TZ=UTC docker compose --env-file /dev/null -f deploy/tasknotes-bridge/docker-compose.yml config --format json |
+            jq -e '.services.opentodo.environment.TZ=="Europe/Berlin" and (.services["tasknotes-bridge"].environment | .BRIDGE_PUID=="1000" and .BRIDGE_WEBDAV_TASKS_URL=="" and .BRIDGE_SYNC_INTERVAL_SECONDS=="" and .BRIDGE_TASKNOTES_DRY_RUN=="" and .BRIDGE_TZ=="Europe/Berlin")'
       - run: sh deploy/tasknotes-bridge/test-config.sh
       - run: sh deploy/tasknotes-bridge/test-directional.sh
       - name: Official server compatibility and archive lifecycle
@@ -74,7 +76,6 @@ jobs:
       - name: Admin HTTP smoke test
         run: |
           set -eu
-          if [ ! -d cmd/bridge-admin ]; then exit 0; fi
           docker run -d --name bridge-ci-admin --user 1000:1000 --entrypoint /usr/local/bin/bridge-admin -e BRIDGE_WEB_PASSWORD=fixture-admin-password -p 127.0.0.1:18083:8081 bridge-ci
           trap 'docker logs bridge-ci-admin; docker rm -fv bridge-ci-admin' EXIT
           for i in $(seq 1 30); do curl -fsS -u admin:fixture-admin-password http://127.0.0.1:18083/ >/dev/null && break; sleep 1; done

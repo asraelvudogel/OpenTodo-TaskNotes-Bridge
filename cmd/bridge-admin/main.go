@@ -159,7 +159,7 @@ func (a *Admin) effective(values map[string]string) map[string]setting {
 		if v, ok := values[key]; ok {
 			s.Value = v
 		}
-		if env := a.Env(key); env != "" {
+		if env := a.Env("BRIDGE_" + key); env != "" {
 			s.Value = env
 			s.Locked = true
 		}
@@ -221,7 +221,7 @@ func (a *Admin) handleSettings(w http.ResponseWriter, r *http.Request) {
 			fail(w, 400, "Invalid setting: "+key)
 			return
 		}
-		if a.Env(key) != "" {
+		if a.Env("BRIDGE_" + key) != "" {
 			fail(w, 409, "ENV-controlled setting: "+key)
 			return
 		}
@@ -293,7 +293,7 @@ func (a *Admin) status(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	health := safeObject(a.path("health.json"), []string{"reason", "quarantined", "mode", "last_attempt", "last_success", "last_real_sync", "consecutive_failures", "conflicts", "warnings", "locked_mutations", "pending_mutations", "next_retry_at", "compatibility", "compatibility_detail", "server_version", "compatibility_mode"})
-	jsonReply(w, 200, map[string]any{"version": version, "health_max_age": a.Env("HEALTH_MAX_AGE_SECONDS"), "profile": "default", "storage": a.Env("BRIDGE_STORAGE"), "health": health, "paused": exists(a.path("admin-paused.json")), "queued": safeObject(a.path("admin-request.json"), []string{"action", "requested_at"}), "running": safeObject(a.path("admin-running.json"), []string{"action", "started"}), "connections": safeObject(a.path("admin-test.json"), []string{"time", "opentodo", "webdav", "storage", "gotify", "ntfy"}), "gotify_configured": a.Env("GOTIFY_URL") != "", "ntfy_configured": a.Env("NTFY_URL") != "", "latest": safeObject(a.path("last-cycle.json"), []string{"started", "finished", "duration_seconds", "reason", "mode", "success", "tasks", "tracked", "created", "updated", "archived", "removed", "written", "conflicts", "warnings", "quarantined", "cursor", "archive_warning", "directions", "changes", "change_count", "level"})})
+	jsonReply(w, 200, map[string]any{"version": version, "health_max_age": a.Env("BRIDGE_HEALTH_MAX_AGE_SECONDS"), "profile": "default", "storage": a.Env("BRIDGE_STORAGE"), "health": health, "paused": exists(a.path("admin-paused.json")), "queued": safeObject(a.path("admin-request.json"), []string{"action", "requested_at"}), "running": safeObject(a.path("admin-running.json"), []string{"action", "started"}), "connections": safeObject(a.path("admin-test.json"), []string{"time", "opentodo", "webdav", "storage", "gotify", "ntfy"}), "gotify_configured": a.Env("BRIDGE_GOTIFY_URL") != "", "ntfy_configured": a.Env("BRIDGE_NTFY_URL") != "", "latest": safeObject(a.path("last-cycle.json"), []string{"started", "finished", "duration_seconds", "reason", "mode", "success", "tasks", "tracked", "created", "updated", "archived", "removed", "written", "conflicts", "warnings", "quarantined", "cursor", "archive_warning", "directions", "changes", "change_count", "level"})})
 }
 
 // Only known date-named files are read; latest first, with bounded output.

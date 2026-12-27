@@ -3,13 +3,13 @@
 # no response body or raw diagnostic, and a bounded UTF-8 message body.
 ntfy_send() (
   nt_title=$1 nt_message=$2 nt_priority=$3
-  case "${NTFY_URL:-}" in http://*|https://*) ;; *) return 1;; esac
-  case "$NTFY_URL" in *\?*|*\#*|*@*|*[[:space:]]*) return 1;; esac
-  case "${NTFY_TOPIC:-}" in ''|*[!A-Za-z0-9_-]*) return 1;; esac
-  [ "${#NTFY_TOPIC}" -le 64 ] || return 1
-  nt_token=${NTFY_TOKEN:-}
-  if [ -n "${NTFY_TOKEN_FILE:-}" ]; then
-    nt_token=$(cat "$NTFY_TOKEN_FILE" 2>/dev/null) || return 1
+  case "${BRIDGE_NTFY_URL:-}" in http://*|https://*) ;; *) return 1;; esac
+  case "$BRIDGE_NTFY_URL" in *\?*|*\#*|*@*|*[[:space:]]*) return 1;; esac
+  case "${BRIDGE_NTFY_TOPIC:-}" in ''|*[!A-Za-z0-9_-]*) return 1;; esac
+  [ "${#BRIDGE_NTFY_TOPIC}" -le 64 ] || return 1
+  nt_token=${BRIDGE_NTFY_TOKEN:-}
+  if [ -n "${BRIDGE_NTFY_TOKEN_FILE:-}" ]; then
+    nt_token=$(cat "$BRIDGE_NTFY_TOKEN_FILE" 2>/dev/null) || return 1
     [ -n "$nt_token" ] || return 1
   fi
   case "$nt_token" in *[!A-Za-z0-9._~-]*) return 1;; esac
@@ -20,14 +20,14 @@ ntfy_send() (
   esac
   # ntfy defaults to 4096 message bytes. Preserve complete Unicode characters,
   # prioritize archival titles (already first), and indicate truncation.
-  nt_payload=$(printf '%s' "$nt_message" | jq -Rsc --arg topic "$NTFY_TOPIC" --arg title "$nt_title" --argjson priority "$nt_priority" '
+  nt_payload=$(printf '%s' "$nt_message" | jq -Rsc --arg topic "$BRIDGE_NTFY_TOPIC" --arg title "$nt_title" --argjson priority "$nt_priority" '
     def fit($n): if utf8bytelength <= $n then . else .[0:((length * $n / utf8bytelength)|floor)] | fit($n) end;
     (if utf8bytelength > 4096 then (fit(4000) + "\n… (truncated; see local history)") else . end) as $message |
     {topic:$topic,title:$title,message:$message,priority:$priority}') || return 1
   # A token must not appear in argv, the URL, logs or persisted diagnostics.
   nt_code=$(
     { if [ -n "$nt_token" ]; then printf 'Authorization: Bearer %s\n' "$nt_token"; fi; } |
-      curl -q --proto =http,https --silent --max-time 8 --connect-timeout 4 --max-redirs 0 -o /dev/null -w '%{http_code}' -H @- -H 'Content-Type: application/json' --data-binary "$nt_payload" "${NTFY_URL%/}/" 2>/dev/null
+      curl -q --proto =http,https --silent --max-time 8 --connect-timeout 4 --max-redirs 0 -o /dev/null -w '%{http_code}' -H @- -H 'Content-Type: application/json' --data-binary "$nt_payload" "${BRIDGE_NTFY_URL%/}/" 2>/dev/null
   ) || return 1
   case "$nt_code" in 2[0-9][0-9]) return 0;; *) return 1;; esac
 )
@@ -41,18 +41,18 @@ notification_cycle() (
   notify_provider=$1
   case "$notify_provider" in
     gotify)
-      [ -n "${GOTIFY_URL:-}" ] || return 0
-      notify_level=$GOTIFY_LOG_LEVEL notify_unchanged=$GOTIFY_NOTIFY_UNCHANGED
-      notify_titles=$GOTIFY_INCLUDE_TASK_TITLES notify_fields=$GOTIFY_INCLUDE_FIELD_CHANGES
-      notify_threshold=$GOTIFY_ERROR_AFTER notify_cooldown=$GOTIFY_REMINDER_SECONDS
-      notify_credential=${GOTIFY_TOKEN:-} notify_file=${GOTIFY_TOKEN_FILE:-};;
+      [ -n "${BRIDGE_GOTIFY_URL:-}" ] || return 0
+      notify_level=$BRIDGE_GOTIFY_LOG_LEVEL notify_unchanged=$BRIDGE_GOTIFY_NOTIFY_UNCHANGED
+      notify_titles=$BRIDGE_GOTIFY_INCLUDE_TASK_TITLES notify_fields=$BRIDGE_GOTIFY_INCLUDE_FIELD_CHANGES
+      notify_threshold=$BRIDGE_GOTIFY_ERROR_AFTER notify_cooldown=$BRIDGE_GOTIFY_REMINDER_SECONDS
+      notify_credential=${BRIDGE_GOTIFY_TOKEN:-} notify_file=${BRIDGE_GOTIFY_TOKEN_FILE:-};;
     ntfy)
-      [ -n "${NTFY_URL:-}" ] || return 0
-      [ -n "${NTFY_TOPIC:-}" ] || return 1
-      notify_level=$NTFY_LOG_LEVEL notify_unchanged=$NTFY_NOTIFY_UNCHANGED
-      notify_titles=$NTFY_INCLUDE_TASK_TITLES notify_fields=$NTFY_INCLUDE_FIELD_CHANGES
-      notify_threshold=$NTFY_ERROR_AFTER notify_cooldown=$NTFY_REMINDER_SECONDS
-      notify_credential=${NTFY_TOKEN:-} notify_file=${NTFY_TOKEN_FILE:-};;
+      [ -n "${BRIDGE_NTFY_URL:-}" ] || return 0
+      [ -n "${BRIDGE_NTFY_TOPIC:-}" ] || return 1
+      notify_level=$BRIDGE_NTFY_LOG_LEVEL notify_unchanged=$BRIDGE_NTFY_NOTIFY_UNCHANGED
+      notify_titles=$BRIDGE_NTFY_INCLUDE_TASK_TITLES notify_fields=$BRIDGE_NTFY_INCLUDE_FIELD_CHANGES
+      notify_threshold=$BRIDGE_NTFY_ERROR_AFTER notify_cooldown=$BRIDGE_NTFY_REMINDER_SECONDS
+      notify_credential=${BRIDGE_NTFY_TOKEN:-} notify_file=${BRIDGE_NTFY_TOKEN_FILE:-};;
     *) return 1;;
   esac
   if [ -n "$notify_file" ]; then
@@ -74,11 +74,10 @@ notification_update() {
   gt_active= gt_last=0 gt_retry=0 gt_target=
   # Bind delivery history to the endpoint and configured credential (without
   # storing the secret); changing targets starts a fresh incident history.
-  # The legacy Gotify target hash is intentionally unchanged.
   if [ "$notify_provider" = gotify ]; then
-    gt_hash=$(printf '%s\0' "$GOTIFY_URL" "$notify_credential" | sha256sum) || return 1
+    gt_hash=$(printf '%s\0' "$BRIDGE_GOTIFY_URL" "$notify_credential" | sha256sum) || return 1
   else
-    gt_hash=$(printf '%s\0' "$NTFY_URL" "$NTFY_TOPIC" "$notify_credential" | sha256sum) || return 1
+    gt_hash=$(printf '%s\0' "$BRIDGE_NTFY_URL" "$BRIDGE_NTFY_TOPIC" "$notify_credential" | sha256sum) || return 1
   fi
   gt_target=${gt_hash%% *}
   if [ -r "$gt_path" ] && jq -e --arg target "$gt_target" '.target==$target and (.active|type=="string") and ([.last,.retry]|all(type=="number" and .>=0 and floor==.))' "$gt_path" >/dev/null 2>&1; then
@@ -88,9 +87,8 @@ notification_update() {
   fi
   gt_sent=false
   gt_incident=$reason
-  if [ "$reason" = ok ] && [ "$compat_state" = warning ]; then gt_incident=compatibility-warning; fi
   gt_severity=ERROR
-  case "$gt_incident" in degraded|conflict|compatibility-warning) gt_severity=WARNING;; ok) gt_severity=ERROR;; esac
+  case "$gt_incident" in degraded|conflict) gt_severity=WARNING;; ok) gt_severity=ERROR;; esac
   enabled_level "$gt_severity" "$notify_level" || return 0
   # A single transient network failure need not wake the operator. Once an
   # incident has been reported, only an actually healthy cycle clears it.
@@ -135,7 +133,7 @@ notification_cycle_summary() {
   [ "${gt_sent:-false}" = false ] || return 0
   severity=$(event_level) || return 1
   # Critical incident/recovery notifications remain under persistent dedup.
-  if [ "$reason" != ok ] || [ "$compat_state" = warning ]; then
+  if [ "$reason" != ok ]; then
     # DEBUG/TRACE explicitly opted into every cycle can see deduplicated
     # incidents as quiet summaries; normal notification levels stay quiet.
     if ! enabled_level DEBUG "$notify_level" || ! truthy "$notify_unchanged"; then return 0; fi

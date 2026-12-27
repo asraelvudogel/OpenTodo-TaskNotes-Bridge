@@ -23,7 +23,7 @@ last=$(jq -er '.last_success' "$status")
 failures=$(jq -er '.consecutive_failures' "$status")
 mode=$(jq -er '.mode' "$status")
 age=$(($(date +%s)-last))
-max="${HEALTH_MAX_AGE_SECONDS:-900}"
+max="${BRIDGE_HEALTH_MAX_AGE_SECONDS:-900}"
 case "$max" in ''|*[!0-9]*) fail "Invalid BRIDGE_HEALTH_MAX_AGE_SECONDS";; esac
 [ "$last" -gt 0 ] && { [ "$age" -le "$max" ] || [ -e /data/bridge/admin-paused.json ]; } || fail "No recent successful $mode cycle (reason=$reason, age=${age}s)"
 case "$reason" in ok) ;; degraded) fail "Degraded: $(jq -r ' .quarantined // 0 ' "$status") quarantined TaskNote(s); unrelated tasks continue";; temporary-failure) [ "$failures" -lt 3 ] || fail "Repeated sync failure";; *) fail "Sync blocked: $reason";; esac
@@ -40,7 +40,6 @@ checked=$(jq -er '.compatibility_key' "$status") || fail "Compatibility check pe
 compat=$(jq -er '.compatibility' "$status") || fail "Compatibility check pending"
 case "$compat" in
   approved) jq -e --arg key "$compat_key" '.key==$key and .status=="approved"' "$compat_file" >/dev/null 2>&1 || fail "Compatibility approval missing";;
-  warning) [ "$compat_mode" = warn ] || fail "Compatibility warning not allowed";;
   *) fail "Compatibility check pending";;
 esac
 version=$compat_version

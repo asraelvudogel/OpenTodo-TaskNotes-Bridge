@@ -1,0 +1,6 @@
+- [x] Remove Compose, shell and CLI environment aliases.
+- [x] Keep saved admin settings and data state stable; test precedence.
+- [x] Remove retired deployment and migration duplicates and compatibility bypass.
+- [x] Update documentation, examples, release version and tests.
+- [x] Run available local shell regression checks.
+- [ ] Verify Go, Docker and publication CI (requires GitHub runner).

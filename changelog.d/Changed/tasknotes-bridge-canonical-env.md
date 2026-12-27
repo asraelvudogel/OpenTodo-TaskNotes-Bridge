@@ -1,0 +1,1 @@
+TaskNotes Bridge 0.4.0: use only BRIDGE_ and OPENTODO_ deployment environment variables; remove pre-beta aliases, duplicate Dockhand deployment and one-time migration workflow. Compatibility checks cannot be bypassed. Preserve existing sync state and saved web settings.

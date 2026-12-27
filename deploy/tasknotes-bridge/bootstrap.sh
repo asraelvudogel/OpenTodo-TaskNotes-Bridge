@@ -9,11 +9,11 @@ validate_id() {
   case "$2" in ''|0*|*[!0-9]*) die "$1 must be an integer from 1 to 2147483647";; esac
   [ "${#2}" -le 10 ] && [ "$2" -le 2147483647 ] || die "$1 must be an integer from 1 to 2147483647"
 }
-uid="${PUID:-1000}"
-gid="${PGID:-1000}"
+uid="${BRIDGE_PUID:-1000}"
+gid="${BRIDGE_PGID:-1000}"
 validate_id BRIDGE_PUID "$uid"
 validate_id BRIDGE_PGID "$gid"
-export HOME=/data PUID="$uid" PGID="$gid"
+export HOME=/data BRIDGE_PUID="$uid" BRIDGE_PGID="$gid"
 if [ "$BRIDGE_STORAGE" = local ]; then
   mount_path="${BRIDGE_VAULT_PATH:-/vault}"
   case "$mount_path" in /*) ;; *) die "BRIDGE_VAULT_PATH must be absolute";; esac
