@@ -6,11 +6,17 @@ on:
   workflow_dispatch:
 permissions:
   contents: write
+concurrency:
+  group: bridge-migration
+  cancel-in-progress: false
 jobs:
   migrate:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: main
+          fetch-depth: 0
       - name: Import bridge-only changes from pinned source
         shell: bash
         run: |
@@ -50,8 +56,14 @@ jobs:
           git config user.name github-actions[bot]
           git config user.email 41898282+github-actions[bot]@users.noreply.github.com
           git add .
-          git commit -m "Migrate bridge 0.3.1 with pinned upstream dependency"
-          git push origin HEAD:main
+          if ! git diff --cached --quiet; then
+            git commit -m "Migrate bridge 0.3.1 with pinned upstream dependency"
+            git pull --rebase origin main
+            git push origin HEAD:main
+          fi
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5
+        with:
+          go-version: stable
       - name: Build and test migrated source
         run: |
           scripts/assemble.sh "$RUNNER_TEMP/build"
