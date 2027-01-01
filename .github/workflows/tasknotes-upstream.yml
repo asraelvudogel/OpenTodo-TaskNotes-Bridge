@@ -40,7 +40,7 @@ jobs:
           trap 'docker rm -fv bridge-ci-server' EXIT
           export BRIDGE_TEST_DISPOSABLE_SERVER=http://127.0.0.1:18082
           export BRIDGE_TEST_SERVER_VERSION="$VERSION"
-          curl -fsS --retry 30 --retry-connrefused --retry-delay 2 "$BRIDGE_TEST_DISPOSABLE_SERVER/healthz"
+          curl -fsS --retry 30 --retry-all-errors --max-time 5 --retry-delay 2 "$BRIDGE_TEST_DISPOSABLE_SERVER/healthz"
           go test -v ./internal/vault -run '^TestBridgeArchiveLifecycle$' -count=1 | tee "$RUNNER_TEMP/lifecycle.log"
           grep -q '^--- PASS: TestBridgeArchiveLifecycle ' "$RUNNER_TEMP/lifecycle.log"
           echo "OpenTodo $VERSION passed the bridge lifecycle test." >> "$GITHUB_STEP_SUMMARY"
