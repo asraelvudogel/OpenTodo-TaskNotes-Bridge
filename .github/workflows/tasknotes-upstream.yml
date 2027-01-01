@@ -1,0 +1,46 @@
+name: TaskNotes Bridge upstream integration
+on:
+  schedule:
+    - cron: '17 6 * * *'
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/tasknotes-upstream.yml']
+permissions:
+  contents: read
+jobs:
+  compatibility:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Resolve latest stable OpenTodo
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          tag=$(gh api repos/OpenTodoApp/OpenTodo/releases/latest --jq .tag_name)
+          version=${tag#v}
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+      - run: scripts/assemble.sh "$RUNNER_TEMP/bridge"
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5
+        with:
+          go-version-file: ${{ runner.temp }}/bridge/go.mod
+          cache: false
+      - name: Test bridge against disposable official server
+        working-directory: ${{ runner.temp }}/bridge
+        run: |
+          set -euo pipefail
+          go test ./internal/vault ./internal/cli
+          sh deploy/tasknotes-bridge/test-health.sh
+          docker run -d --name bridge-ci-server -p 127.0.0.1:18082:8080 -e OPENTODO_SETUP_TOKEN=bridge-ci-disposable-setup ghcr.io/opentodoapp/opentodo:"$VERSION"
+          trap 'docker rm -fv bridge-ci-server' EXIT
+          export BRIDGE_TEST_DISPOSABLE_SERVER=http://127.0.0.1:18082
+          export BRIDGE_TEST_SERVER_VERSION="$VERSION"
+          curl -fsS --retry 30 --retry-connrefused --retry-delay 2 "$BRIDGE_TEST_DISPOSABLE_SERVER/healthz"
+          go test -v ./internal/vault -run '^TestBridgeArchiveLifecycle$' -count=1 | tee "$RUNNER_TEMP/lifecycle.log"
+          grep -q '^--- PASS: TestBridgeArchiveLifecycle ' "$RUNNER_TEMP/lifecycle.log"
+          echo "OpenTodo $VERSION passed the bridge lifecycle test." >> "$GITHUB_STEP_SUMMARY"
